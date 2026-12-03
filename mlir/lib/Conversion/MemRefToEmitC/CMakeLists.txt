@@ -8,7 +8,10 @@ add_mlir_conversion_library(MLIRMemRefToEmitC
   LINK_COMPONENTS
   Core
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRConvertToEmitC>>"
+  PUBLIC
   MLIREmitCCommonConversion
   MLIREmitCDialect
   MLIRMemRefDialect

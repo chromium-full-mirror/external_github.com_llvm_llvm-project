@@ -9,6 +9,8 @@ add_mlir_dialect_library(MLIRControlFlowDialect
 
   LINK_LIBS
   PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRConvertToLLVMInterface>>"
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRTransformUtils>>"
   "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRBufferizationDialect>>"
   PUBLIC
   MLIRArithDialect

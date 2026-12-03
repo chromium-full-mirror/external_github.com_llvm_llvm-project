@@ -13,7 +13,10 @@ add_mlir_dialect_library(MLIRQuantDialect
   MLIRQuantOpsIncGen
   MLIRQuantDialectBytecodeIncGen
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRTransformUtils>>"
+  PUBLIC
   MLIRIR
   MLIRInferTypeOpInterface
   MLIRSideEffectInterfaces

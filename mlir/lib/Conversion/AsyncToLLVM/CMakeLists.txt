@@ -7,7 +7,10 @@ add_mlir_conversion_library(MLIRAsyncToLLVM
   LINK_COMPONENTS
   Core
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRConvertToLLVMInterface>>"
+  PUBLIC
   MLIRArithDialect
   MLIRAsyncDialect
   MLIRFuncToLLVM

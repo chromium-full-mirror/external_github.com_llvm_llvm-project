@@ -13,6 +13,7 @@ add_mlir_dialect_library(MLIRShapeDialect
 
   LINK_LIBS
   PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRTransformUtils>>"
   "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRBufferizationDialect>>"
   PUBLIC
   MLIRArithDialect

@@ -40,7 +40,11 @@ add_mlir_dialect_library(MLIRGPUDialect
   # GPU dialect sources include llvm/IR/Attributes.h.
   intrinsics_gen
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRTransformUtils>>"
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRBufferizationDialect>>"
+  PUBLIC
   MLIRGPUBase
   MLIRArithDialect
   MLIRDLTIDialect

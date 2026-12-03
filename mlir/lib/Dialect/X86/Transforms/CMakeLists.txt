@@ -12,7 +12,10 @@ add_mlir_dialect_library(MLIRX86Transforms
   VectorContractMultiLevelUnroll.cpp
   PrepareVectorContractLoops.cpp
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRConvertToLLVMInterface>>"
+  PUBLIC
   MLIRAffineDialect
   MLIRArithDialect
   MLIRDialectUtils

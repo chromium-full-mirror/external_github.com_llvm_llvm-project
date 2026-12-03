@@ -7,7 +7,10 @@ add_mlir_dialect_library(MLIRShardDialect
   DEPENDS
   MLIRShardIncGen
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRTransformUtils>>"
+  PUBLIC
   MLIRArithDialect
   MLIRDialectUtils
   MLIRIR

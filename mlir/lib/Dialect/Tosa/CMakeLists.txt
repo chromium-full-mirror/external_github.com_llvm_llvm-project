@@ -18,6 +18,7 @@ add_mlir_dialect_library(MLIRTosaDialect
   # TosaOps.cpp includes ShardingInterface.h for promised interfaces.
   LINK_LIBS
   PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRTransformUtils>>"
   "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRShardingInterface>>"
   PUBLIC
   MLIRIR

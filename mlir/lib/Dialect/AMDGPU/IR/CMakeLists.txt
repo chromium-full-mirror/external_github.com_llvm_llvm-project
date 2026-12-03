@@ -13,7 +13,10 @@ add_mlir_dialect_library(MLIRAMDGPUDialect
   MLIRAMDGPUAttributesIncGen
   MLIRAMDGPUIncGen
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRTransformUtils>>"
+  PUBLIC
   MLIRArithDialect
   MLIRROCDLDialect
   # Needed for GPU address space enum definition

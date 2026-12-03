@@ -21,7 +21,10 @@ add_mlir_dialect_library(MLIRBufferizationDialect
   MLIRBufferViewFlowOpInterfaceIncGen
   MLIRBufferizationTypeInterfacesIncGen
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRTransformUtils>>"
+  PUBLIC
   MLIRAnalysisBase
   MLIRAffineDialect
   MLIRArithDialect

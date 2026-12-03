@@ -7,8 +7,9 @@ add_mlir_library(MLIRDialectUtils
 
   DEPENDS
   MLIRDialectUtilsIncGen
-  MLIRArithOpsIncGen
 
+  # ReshapeOpsUtils.h includes Arith.h without linking the dialect.
   LINK_LIBS PUBLIC
+  "$<COMPILE_ONLY:MLIRArithDialect>"
   MLIRIR
 )

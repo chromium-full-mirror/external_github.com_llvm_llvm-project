@@ -14,7 +14,11 @@ add_mlir_dialect_library(MLIRAffineDialect
   MLIRAffineMemoryOpInterfacesIncGen
   MLIRAffineOpsIncGen
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRTransformUtils>>"
+  PUBLIC
+  "$<COMPILE_ONLY:MLIRAlignmentAttrInterface>"
   MLIRArithDialect
   MLIRDialectUtils
   MLIRIR

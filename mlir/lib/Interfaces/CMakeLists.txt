@@ -134,6 +134,7 @@ add_mlir_library(MLIRTilingInterface
 
   LINK_LIBS PUBLIC
   MLIRIR
+  "$<COMPILE_ONLY:MLIRViewLikeInterface>"
 )
 
 add_mlir_interface_library(VectorInterfaces)

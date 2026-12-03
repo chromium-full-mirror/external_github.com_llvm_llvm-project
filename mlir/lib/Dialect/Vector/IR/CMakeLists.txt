@@ -13,6 +13,8 @@ add_mlir_dialect_library(MLIRVectorDialect
 
   LINK_LIBS
   PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRConvertToLLVMInterface>>"
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRTransformUtils>>"
   "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRBufferizationDialect>>"
   "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRSubsetOpInterface>>"
   PUBLIC

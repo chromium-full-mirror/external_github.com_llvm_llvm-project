@@ -13,6 +13,7 @@ add_mlir_dialect_library(MLIRSCFDialect
 
   LINK_LIBS
   PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRConvertToEmitC>>"
   "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRAlignmentAttrInterface>>"
   "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRBufferizationDialect>>"
   PUBLIC
