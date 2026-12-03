@@ -50,6 +50,24 @@ subsection about it right here. You can copy the following boilerplate:
 Makes programs 10x faster by doing Special New Thing.
 -->
 
+### CMake generated-header dependencies
+
+LLVM's library helpers no longer order object libraries after their `PUBLIC`
+link libraries as whole targets. Compilation waits for the marked header
+generators those libraries publish through their compile interfaces. A custom
+generator opts in with `LLVM_GENERATED_HEADER_TARGET TRUE`; its owning library
+must list it explicitly in `DEPENDS`.
+
+Use `"$<COMPILE_ONLY:Lib>"` for headers used without linking the owning library's
+implementation. Directly compiled libraries get a header-ordering bridge when
+such an item is passed in `LINK_LIBS`. If a project adds it later with raw
+`target_link_libraries`, call `llvm_add_generated_header_bridge(<library>)`
+afterwards; repeated calls are safe. These expressions can appear in exported
+link interfaces and require CMake 3.27 or newer when loading those exports.
+Wrap private edges used only to order generated headers in
+`"$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:Lib>>"`; the install dependency closure
+then excludes these build-only owners. Public usage requirements remain exported.
+
 ### Changes to the LLVM IR
 
 * The `optnone` function attribute now implies `noinline`, and no longer

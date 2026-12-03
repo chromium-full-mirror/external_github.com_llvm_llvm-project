@@ -1,0 +1,271 @@
+# Each consumer is built alone after cleaning. Provider sources and excluded
+# generators deliberately fail if reached; these checks assert build outcomes.
+# RUN: rm -rf %t
+# RUN: split-file %s %t
+# RUN: %cmake -S %t -B %t/build -G "%cmake_generator" \
+# RUN:   -DLLVM_SOURCE_DIR="%llvm_src_root" -DCMAKE_CXX_COMPILER="%host_cxx"
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.Consumer --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.PublicConsumer --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.CycleConsumer --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.ComponentConsumer --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.ForwardComponentConsumer --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.PrivateHeaders --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target DirectHeaders --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.PrivateDownstream --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.DirectDownstream --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.PublicDownstream --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.PostHocConsumer --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.StaticConsumer --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.DylibConsumer --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.SharedConsumer --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.LateConsumer --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.ManualConsumer --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.CommonConsumer --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target LinkProbe --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.SharedLoopConsumer --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target DirectInherited --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target DirectPostHoc --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target obj.LocalHeaders --parallel 4
+# RUN: %cmake --build %t/build --target clean
+# RUN: %cmake --build %t/build --target DirectLocalHeaders --parallel 4
+# RUN: grep TRANSITIVE_COMPILE_PROPERTIES %t/build/exports.cmake
+# RUN: not grep -E 'IncGen|ManualGen|CommonOnlyGen|[.]headers|BUILD_LOCAL_INTERFACE' %t/build/exports.cmake
+# RUN: grep TRANSITIVE_COMPILE_PROPERTIES %t/build/CMakeFiles/Export/*/fixture.cmake
+# RUN: not grep -E 'IncGen|ManualGen|CommonOnlyGen|[.]headers|BUILD_LOCAL_INTERFACE' %t/build/CMakeFiles/Export/*/fixture.cmake
+
+#--- CMakeLists.txt
+cmake_minimum_required(VERSION 3.31)
+project(GeneratedHeaderDependencies LANGUAGES CXX)
+set(CMAKE_INSTALL_LIBDIR lib)
+set(LLVM_VERSION_MAJOR 1)
+set(LLVM_VERSION_MINOR 0)
+set(LLVM_VERSION_PATCH 0)
+set(LLVM_RUNTIME_OUTPUT_INTDIR "${CMAKE_CURRENT_BINARY_DIR}/bin")
+set(LLVM_LIBRARY_OUTPUT_INTDIR "${CMAKE_CURRENT_BINARY_DIR}/lib")
+list(APPEND CMAKE_MODULE_PATH "${LLVM_SOURCE_DIR}/cmake/modules")
+include(AddLLVM)
+include(TableGen)
+include(LLVM-Build)
+include_directories("${CMAKE_CURRENT_BINARY_DIR}")
+
+function(header_generator name)
+  # Each generator is independent of preceding TableGen directory state.
+  set(LLVM_COMMON_DEPENDS)
+  set(TABLEGEN_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${name}.h")
+  if(ARGC GREATER 1)
+    add_custom_command(OUTPUT "${TABLEGEN_OUTPUT}" COMMAND ${CMAKE_COMMAND} -E false)
+  else()
+    add_custom_command(OUTPUT "${TABLEGEN_OUTPUT}"
+      COMMAND ${CMAKE_COMMAND} -E touch "${TABLEGEN_OUTPUT}")
+  endif()
+  add_public_tablegen_target(${name}IncGen)
+endfunction()
+foreach(name Base Provider Conditional CycleA LLVMProvider Dual Embedded SharedBase Loop)
+  header_generator(${name})
+endforeach()
+foreach(name Disabled LinkOnly InterfaceOnly Private CycleB)
+  header_generator(${name} FALSE)
+endforeach()
+add_custom_target(SourceGenerator COMMAND ${CMAKE_COMMAND} -E false)
+add_custom_target(CommonOnlyGen COMMAND ${CMAKE_COMMAND} -E false)
+set_property(TARGET CommonOnlyGen PROPERTY LLVM_GENERATED_HEADER_TARGET TRUE)
+add_library(Imported UNKNOWN IMPORTED)
+set_property(TARGET Imported PROPERTY IMPORTED_LOCATION /absolute/libimported.a)
+add_library(ImportedAlias ALIAS Imported)
+
+# Forward references and aliases follow the eventual compile interface.
+llvm_add_library(Consumer OBJECT PARTIAL_SOURCES_INTENDED consumer.cpp
+  LINK_LIBS PRIVATE ProviderAlias "$<$<BOOL:1>:ConditionalProvider>"
+    "$<$<BOOL:0>:DisabledProvider>" "$<LINK_ONLY:LinkOnlyProvider>"
+    /absolute/libunused.a -lpthread ImportedAlias
+  INTERFACE InterfaceOnlyProvider)
+llvm_add_library(PublicConsumer OBJECT PARTIAL_SOURCES_INTENDED consumer.cpp
+  LINK_LIBS PUBLIC ProviderAlias ConditionalProvider)
+llvm_add_library(Provider OBJECT PARTIAL_SOURCES_INTENDED fail.cpp
+  DEPENDS ProviderIncGen SourceGenerator LINK_LIBS PUBLIC Base PRIVATE PrivateProvider)
+add_library(ProviderAlias ALIAS Provider)
+llvm_add_library(Base OBJECT PARTIAL_SOURCES_INTENDED fail.cpp DEPENDS BaseIncGen)
+foreach(name Conditional Disabled LinkOnly InterfaceOnly Private)
+  llvm_add_library(${name}Provider OBJECT PARTIAL_SOURCES_INTENDED fail.cpp
+    DEPENDS ${name}IncGen)
+endforeach()
+
+# Only CycleA's generator may reach this consumer through private static links.
+llvm_add_library(CycleA OBJECT PARTIAL_SOURCES_INTENDED fail.cpp
+  DEPENDS CycleAIncGen LINK_LIBS PRIVATE CycleB)
+llvm_add_library(CycleB OBJECT PARTIAL_SOURCES_INTENDED fail.cpp
+  DEPENDS CycleBIncGen LINK_LIBS PRIVATE CycleA)
+llvm_add_library(CycleConsumer OBJECT PARTIAL_SOURCES_INTENDED cycle.cpp
+  LINK_LIBS PRIVATE CycleA)
+
+llvm_add_library(PrivateHeaders OBJECT PARTIAL_SOURCES_INTENDED consumer.cpp
+  LINK_LIBS PRIVATE "$<COMPILE_ONLY:Provider>" "$<COMPILE_ONLY:ConditionalProvider>")
+llvm_add_library(DirectHeaders PARTIAL_SOURCES_INTENDED consumer.cpp
+  LINK_LIBS PRIVATE "$<COMPILE_ONLY:Provider>" "$<COMPILE_ONLY:ConditionalProvider>")
+llvm_add_library(PrivateDownstream OBJECT PARTIAL_SOURCES_INTENDED empty.cpp
+  LINK_LIBS PRIVATE PrivateHeaders)
+llvm_add_library(DirectDownstream OBJECT PARTIAL_SOURCES_INTENDED empty.cpp
+  LINK_LIBS PRIVATE DirectHeaders)
+llvm_add_library(PublicHeaders OBJECT PARTIAL_SOURCES_INTENDED fail.cpp
+  LINK_LIBS PUBLIC "$<COMPILE_ONLY:Provider>" "$<COMPILE_ONLY:ConditionalProvider>")
+llvm_add_library(PublicDownstream OBJECT PARTIAL_SOURCES_INTENDED consumer.cpp
+  LINK_LIBS PRIVATE PublicHeaders)
+llvm_add_library(PostHocConsumer OBJECT PARTIAL_SOURCES_INTENDED consumer.cpp)
+target_link_libraries(PostHocConsumer PRIVATE ProviderAlias ConditionalProvider)
+add_executable(LinkProbe main.cpp)
+target_link_libraries(LinkProbe PRIVATE DirectHeaders)
+
+set(LLVM_AVAILABLE_LIBS LLVMProvider)
+llvm_add_library(LLVMProvider OBJECT PARTIAL_SOURCES_INTENDED fail.cpp
+  DEPENDS LLVMProviderIncGen)
+llvm_add_library(ComponentConsumer OBJECT PARTIAL_SOURCES_INTENDED component.cpp
+  LINK_COMPONENTS Provider)
+llvm_add_library(ForwardComponentConsumer OBJECT COMPONENT_LIB
+  PARTIAL_SOURCES_INTENDED component.cpp LINK_COMPONENTS forwardprovider)
+llvm_add_library(LLVMForwardProvider OBJECT COMPONENT_LIB
+  PARTIAL_SOURCES_INTENDED fail.cpp DEPENDS LLVMProviderIncGen)
+list(APPEND LLVM_AVAILABLE_LIBS LLVMForwardProvider)
+add_library(Engine INTERFACE)
+LLVMBuildResolveComponentsLink()
+
+llvm_add_library(DualProvider SHARED STATIC PARTIAL_SOURCES_INTENDED fail.cpp
+  DEPENDS DualIncGen)
+llvm_add_library(StaticConsumer OBJECT PARTIAL_SOURCES_INTENDED dual.cpp
+  LINK_LIBS PRIVATE DualProvider_static)
+llvm_add_library(Embedded OBJECT PARTIAL_SOURCES_INTENDED fail.cpp
+  DEPENDS EmbeddedIncGen)
+llvm_add_library(LLVM SHARED PARTIAL_SOURCES_INTENDED fail.cpp)
+target_link_libraries(LLVM PRIVATE Embedded)
+llvm_republish_generated_headers(LLVM)
+set(LLVM_LINK_LLVM_DYLIB ON)
+llvm_add_library(DylibConsumer OBJECT PARTIAL_SOURCES_INTENDED embedded.cpp
+  LINK_COMPONENTS Provider)
+set(LLVM_LINK_LLVM_DYLIB OFF)
+
+# Unkeyed links are private for a shared library, but headers are republished.
+llvm_add_library(SharedBase OBJECT PARTIAL_SOURCES_INTENDED fail.cpp
+  DEPENDS SharedBaseIncGen)
+llvm_add_library(SharedProvider SHARED PARTIAL_SOURCES_INTENDED fail.cpp
+  LINK_LIBS SharedBase)
+llvm_add_library(SharedConsumer OBJECT PARTIAL_SOURCES_INTENDED shared.cpp
+  LINK_LIBS PRIVATE SharedProvider)
+
+llvm_add_library(LateProvider OBJECT PARTIAL_SOURCES_INTENDED fail.cpp
+  DEPENDS LateIncGen)
+header_generator(Late)
+llvm_add_library(LateConsumer OBJECT PARTIAL_SOURCES_INTENDED late.cpp
+  LINK_LIBS PRIVATE LateProvider)
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/Manual.h"
+  COMMAND ${CMAKE_COMMAND} -E touch "${CMAKE_CURRENT_BINARY_DIR}/Manual.h")
+add_custom_target(ManualGen DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/Manual.h")
+set_property(TARGET ManualGen PROPERTY LLVM_GENERATED_HEADER_TARGET TRUE)
+llvm_add_library(ManualProvider OBJECT PARTIAL_SOURCES_INTENDED fail.cpp DEPENDS ManualGen)
+llvm_add_library(ManualConsumer OBJECT PARTIAL_SOURCES_INTENDED manual.cpp
+  LINK_LIBS PRIVATE ManualProvider)
+function(common_provider)
+  set(LLVM_COMMON_DEPENDS CommonOnlyGen)
+  llvm_add_library(CommonProvider OBJECT PARTIAL_SOURCES_INTENDED fail.cpp)
+endfunction()
+common_provider()
+llvm_add_library(CommonConsumer OBJECT PARTIAL_SOURCES_INTENDED empty.cpp
+  LINK_LIBS PRIVATE CommonProvider)
+
+# Republish must also tolerate a compile-only dependency back to a shared library.
+llvm_add_library(SharedLoop SHARED PARTIAL_SOURCES_INTENDED fail.cpp DEPENDS LoopIncGen)
+llvm_add_library(LoopProvider OBJECT PARTIAL_SOURCES_INTENDED fail.cpp
+  LINK_LIBS PUBLIC "$<COMPILE_ONLY:SharedLoop>")
+target_link_libraries(SharedLoop PRIVATE "$<COMPILE_ONLY:LoopProvider>")
+llvm_add_library(SharedLoopConsumer OBJECT PARTIAL_SOURCES_INTENDED loop.cpp
+  LINK_LIBS PRIVATE "$<COMPILE_ONLY:SharedLoop>")
+
+# Ordinary direct compilation inherits ordering through the linked library.
+llvm_add_library(DirectPlain PARTIAL_SOURCES_INTENDED empty.cpp)
+if(TARGET DirectPlain.headers)
+  message(FATAL_ERROR "An ordinary directly compiled library has no need for a bridge")
+endif()
+llvm_add_library(DirectPublic PARTIAL_SOURCES_INTENDED consumer.cpp
+  LINK_LIBS PUBLIC "$<COMPILE_ONLY:Provider>" "$<COMPILE_ONLY:ConditionalProvider>")
+llvm_add_library(DirectInherited PARTIAL_SOURCES_INTENDED consumer.cpp
+  LINK_LIBS PRIVATE DirectPublic)
+if(TARGET DirectInherited.headers)
+  message(FATAL_ERROR "Inherited compile-only usage needs no additional direct bridge")
+endif()
+llvm_add_library(DirectPostHoc PARTIAL_SOURCES_INTENDED consumer.cpp)
+target_link_libraries(DirectPostHoc PRIVATE
+  "$<COMPILE_ONLY:Provider>" "$<COMPILE_ONLY:ConditionalProvider>")
+llvm_add_generated_header_bridge(DirectPostHoc)
+llvm_add_generated_header_bridge(DirectPostHoc)
+
+# A private generator-only owner need not belong to the consumer's export set.
+llvm_add_library(LocalProvider OBJECT PARTIAL_SOURCES_INTENDED fail.cpp DEPENDS BaseIncGen)
+llvm_add_library(LocalHeaders OBJECT PARTIAL_SOURCES_INTENDED base.cpp
+  LINK_LIBS PRIVATE "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:LocalProvider>>")
+llvm_add_library(DirectLocalHeaders PARTIAL_SOURCES_INTENDED base.cpp
+  LINK_LIBS PRIVATE "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:LocalProvider>>")
+
+get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(target IN LISTS targets)
+  if(target STREQUAL "LocalProvider")
+    continue()
+  endif()
+  get_target_property(type ${target} TYPE)
+  if(type MATCHES "^(STATIC|SHARED)_LIBRARY$")
+    list(APPEND exported ${target})
+  endif()
+endforeach()
+export(TARGETS ${exported} FILE "${CMAKE_CURRENT_BINARY_DIR}/exports.cmake")
+install(TARGETS ${exported} EXPORT fixture DESTINATION lib)
+install(EXPORT fixture DESTINATION lib/cmake)
+
+#--- fail.cpp
+#error Provider objects must not be compiled
+#--- empty.cpp
+void empty() {}
+#--- consumer.cpp
+#include "Base.h"
+#include "Provider.h"
+#include "Conditional.h"
+int value() { return 0; }
+#--- main.cpp
+int value();
+int main() { return value(); }
+#--- cycle.cpp
+#include "CycleA.h"
+#--- component.cpp
+#include "LLVMProvider.h"
+#--- dual.cpp
+#include "Dual.h"
+#--- embedded.cpp
+#include "Embedded.h"
+#--- shared.cpp
+#include "SharedBase.h"
+#--- late.cpp
+#include "Late.h"
+#--- manual.cpp
+#include "Manual.h"
+#--- loop.cpp
+#include "Loop.h"
+#--- base.cpp
+#include "Base.h"

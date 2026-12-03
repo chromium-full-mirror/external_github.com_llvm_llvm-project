@@ -634,6 +634,36 @@ function(set_windows_version_resource_properties name resource_file)
                "RC_PRODUCT_VERSION=\"${ARG_VERSION_STRING}\"")
 endfunction(set_windows_version_resource_properties)
 
+# Attach header ordering to the target that compiles a logical library. This
+# can also be called after adding COMPILE_ONLY links with target_link_libraries.
+function(llvm_add_generated_header_bridge name)
+  if(TARGET ${name}.headers)
+    return()
+  endif()
+  get_subproject_title(subproject_title)
+  add_custom_target(${name}.headers
+    DEPENDS "$<TARGET_PROPERTY:${name},LLVM_GENERATED_HEADERS>")
+  set_target_properties(${name}.headers PROPERTIES
+    FOLDER "${subproject_title}/Tablegenning")
+  if(TARGET obj.${name})
+    add_dependencies(obj.${name} ${name}.headers)
+  else()
+    add_dependencies(${name} ${name}.headers)
+  endif()
+endfunction()
+
+# A library that embeds or privately links its components must republish
+# their generated headers to its own consumers. ARGN names embedded libraries
+# whose objects are included without a corresponding library link.
+function(llvm_republish_generated_headers target)
+  set_property(TARGET ${target} APPEND PROPERTY INTERFACE_LLVM_GENERATED_HEADERS
+    "$<BUILD_LOCAL_INTERFACE:$<TARGET_PROPERTY:${target},LLVM_GENERATED_HEADERS>>")
+  foreach(lib IN LISTS ARGN)
+    set_property(TARGET ${target} APPEND PROPERTY INTERFACE_LLVM_GENERATED_HEADERS
+      "$<BUILD_LOCAL_INTERFACE:$<TARGET_PROPERTY:${lib},INTERFACE_LLVM_GENERATED_HEADERS>>")
+  endforeach()
+endfunction()
+
 # llvm_add_library(name sources...
 #   SHARED;STATIC
 #     STATIC by default w/o BUILD_SHARED_LIBS.
@@ -757,26 +787,6 @@ function(llvm_add_library name)
     if(ARG_DEPENDS)
       add_dependencies(${obj_name} ${ARG_DEPENDS})
     endif()
-    # Treat link libraries like PUBLIC dependencies.  LINK_LIBS might
-    # result in generating header files.  Add a dependendency so that
-    # the generated header is created before this object library.
-    if(ARG_LINK_LIBS)
-      cmake_parse_arguments(LINK_LIBS_ARG
-        ""
-        ""
-        "PUBLIC;PRIVATE"
-        ${ARG_LINK_LIBS})
-      foreach(link_lib ${LINK_LIBS_ARG_PUBLIC})
-        if(LLVM_PTHREAD_LIB)
-          # Can't specify a dependence on -lpthread
-          if(NOT ${link_lib} STREQUAL ${LLVM_PTHREAD_LIB})
-            add_dependencies(${obj_name} ${link_lib})
-          endif()
-        else()
-          add_dependencies(${obj_name} ${link_lib})
-        endif()
-      endforeach()
-    endif()
   endif()
 
   if(ARG_SHARED AND ARG_STATIC)
@@ -812,6 +822,28 @@ function(llvm_add_library name)
     add_library(${name} STATIC ${ALL_FILES})
   endif()
   set_target_properties(${name} PROPERTIES FOLDER "${subproject_title}/Libraries")
+
+  # Publish only this library's explicit header generators. Resolve known
+  # targets now, and defer membership tests for forward declarations.
+  set(header_generators)
+  foreach(dep IN LISTS ARG_DEPENDS)
+    if(TARGET "${dep}")
+      get_target_property(is_header_generator "${dep}" LLVM_GENERATED_HEADER_TARGET)
+      if(is_header_generator)
+        list(APPEND header_generators "${dep}")
+      endif()
+    else()
+      list(APPEND header_generators
+        "$<$<TARGET_EXISTS:${dep}>:$<$<BOOL:$<TARGET_PROPERTY:${dep},LLVM_GENERATED_HEADER_TARGET>>:${dep}>>")
+    endif()
+  endforeach()
+  set(lib_targets ${name})
+  if(name_static)
+    list(APPEND lib_targets ${name_static})
+  endif()
+  set_target_properties(${lib_targets} PROPERTIES
+    TRANSITIVE_COMPILE_PROPERTIES LLVM_GENERATED_HEADERS
+    INTERFACE_LLVM_GENERATED_HEADERS "$<BUILD_LOCAL_INTERFACE:${header_generators}>")
 
   # Set the ABI definitions and mode for the library.
   llvm_update_abi_definitions(${name} ${ARGN})
@@ -997,6 +1029,21 @@ function(llvm_add_library name)
       ${lib_deps}
       ${llvm_libs}
       )
+
+  if(ARG_SHARED)
+    llvm_republish_generated_headers(${name})
+  endif()
+
+  # The nested ${name}_static call inherits obj_name and reuses the outer
+  # objects; ARG_OBJLIBS means it compiles nothing and needs no bridge.
+  if(NOT ARG_OBJLIBS)
+    string(FIND "${ARG_LINK_LIBS}" "$<COMPILE_ONLY:" compile_only_pos)
+    if(obj_name OR NOT compile_only_pos EQUAL -1)
+      # Ordinary links already order direct compilation after the provider.
+      # COMPILE_ONLY adds no build-order edge, so it needs an explicit bridge.
+      llvm_add_generated_header_bridge(${name})
+    endif()
+  endif()
 
   if(LLVM_COMMON_DEPENDS)
     add_dependencies(${name} ${LLVM_COMMON_DEPENDS})
@@ -1876,6 +1923,11 @@ endfunction(canonicalize_tool_name)
 # targets. This handles the link expressions used by LLVM's CMake helpers,
 # including LINK_ONLY and BUILD_INTERFACE.
 function(_llvm_link_item_targets output item)
+  # Build-local usage requirements do not belong to the install closure.
+  if(item MATCHES "^\\$<(LINK_ONLY:\\$<)?BUILD_LOCAL_INTERFACE:")
+    set(${output} "" PARENT_SCOPE)
+    return()
+  endif()
   if(item MATCHES "\\$<")
     string(REGEX MATCHALL "[A-Za-z_][A-Za-z0-9_.+-]*(::[A-Za-z0-9_.+-]+)*"
       candidates "${item}")
