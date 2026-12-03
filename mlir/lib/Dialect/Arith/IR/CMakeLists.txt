@@ -23,7 +23,17 @@ add_mlir_dialect_library(MLIRArithDialect
   MLIRArithOpsIncGen
   MLIRArithOpsInterfacesIncGen
 
-  LINK_LIBS PUBLIC
+  # The sources include generated interface definitions.
+  LINK_LIBS
+  PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRConvertToEmitC>>"
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRConvertToLLVMInterface>>"
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRTransformUtils>>"
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRBufferizationDialect>>"
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRDestinationStyleOpInterface>>"
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRValueBoundsOpInterface>>"
+  PUBLIC
+  "$<COMPILE_ONLY:MLIRControlFlowInterfaces>"
   MLIRCastInterfaces
   MLIRDialect
   MLIRInferIntDivisibilityOpInterface
@@ -33,6 +43,7 @@ add_mlir_dialect_library(MLIRArithDialect
   MLIRIR
   MLIRSideEffectInterfaces
   MLIRUBDialect
+  "$<COMPILE_ONLY:MLIRVectorInterfaces>"
   )
 
 add_mlir_dialect_library(MLIRArithValueBoundsOpInterfaceImpl

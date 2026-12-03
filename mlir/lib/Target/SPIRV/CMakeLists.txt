@@ -10,7 +10,9 @@ set(LLVM_OPTIONAL_SOURCES
 add_mlir_translation_library(MLIRSPIRVBinaryUtils
   SPIRVBinaryUtils.cpp
 
+  # SPIRVBinaryUtils.h includes the generated SPIRVEnums.h.
   LINK_LIBS PUBLIC
+  "$<COMPILE_ONLY:MLIRSPIRVDialect>"
   MLIRIR
   MLIRSupport
   )

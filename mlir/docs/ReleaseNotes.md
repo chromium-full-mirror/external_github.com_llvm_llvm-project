@@ -10,6 +10,22 @@ specifically, it is a snapshot of the MLIR development at the time of the releas
 
 ## LLVM 24
 
+### CMake generated-header dependencies
+
+Libraries no longer implicitly depend on `mlir-headers`. A downstream library that relied on
+this ordering without listing its own generator can intermittently fail on a
+clean parallel build with `Foo.h.inc: No such file or directory`.
+
+Link the library that owns a header, list your own generators in `DEPENDS`,
+and use `"$<COMPILE_ONLY:Lib>"` in `LINK_LIBS` for another library's headers
+that are used without linking its implementation. Generator targets remain
+custom targets and are implementation details of their owners. An explicit
+`DEPENDS mlir-headers` remains available while migrating.
+
+After a full build, run `ninja -t missingdeps` to find missing generated-file
+dependencies. See [CMake Infrastructure](CMakeInfrastructure.md) for the
+complete rules and clean-build validation procedure.
+
 ### Context Locking Without Parallel Execution
 
 Clients that access an `MLIRContext` from their own threads can enable

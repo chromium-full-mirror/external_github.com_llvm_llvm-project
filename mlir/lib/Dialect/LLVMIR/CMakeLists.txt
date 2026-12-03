@@ -43,7 +43,6 @@ add_mlir_dialect_library(MLIRLLVMDialect
   MLIRLLVMOpsIncGen
   MLIRLLVMTranslationDialectInterfaceIncGen
   MLIRLLVMTypesIncGen
-  MLIROpenMPOpsIncGen
   intrinsics_gen
   MLIRLLVMConversionsIncGen
   MLIRLLVMIntrinsicConversionsIncGen
@@ -52,7 +51,13 @@ add_mlir_dialect_library(MLIRLLVMDialect
   BinaryFormat
   Core
 
-  LINK_LIBS PUBLIC
+  # LLVMAttrs.cpp includes mlir/Dialect/Ptr/IR/PtrEnums.h.
+  LINK_LIBS
+  PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRPtrDialect>>"
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRTransformUtils>>"
+  PUBLIC
+  "$<COMPILE_ONLY:MLIRViewLikeInterface>"
   MLIRCallInterfaces
   MLIRControlFlowInterfaces
   MLIRDataLayoutInterfaces
@@ -95,7 +100,6 @@ add_mlir_dialect_library(MLIRNVVMDialect
   [["mlir/Dialect/LLVMIR/NVVMDialect.h"]]
 
   DEPENDS
-  MLIRGPUCompilationAttrInterfacesIncGen
   MLIRNVVMOpsIncGen
   MLIRNVVMConversionsIncGen
   MLIRBasicPtxBuilderInterfaceIncGen
@@ -139,6 +143,7 @@ add_mlir_dialect_library(MLIRROCDLDialect
   [["mlir/Dialect/LLVMIR/pch.h"]]
 
   DEPENDS
+  # MLIRGPUCompilationInterfaces has no standalone logical library target.
   MLIRGPUCompilationAttrInterfacesIncGen
   MLIRROCDLOpsIncGen
   MLIRROCDLConversionsIncGen
@@ -149,7 +154,10 @@ add_mlir_dialect_library(MLIRROCDLDialect
   Core
   TargetParser
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRTransformUtils>>"
+  PUBLIC
   MLIRIR
   MLIRLLVMDialect
   MLIRSideEffectInterfaces
@@ -183,6 +191,7 @@ add_mlir_dialect_library(MLIRXeVMDialect
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/LLVMIR
 
   DEPENDS
+  # MLIRGPUCompilationInterfaces has no standalone logical library target.
   MLIRGPUCompilationAttrInterfacesIncGen
   MLIRXeVMOpsIncGen
   MLIRXeVMConversionsIncGen

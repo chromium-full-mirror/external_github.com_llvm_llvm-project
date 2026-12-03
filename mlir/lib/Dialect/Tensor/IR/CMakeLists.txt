@@ -17,7 +17,16 @@ add_mlir_dialect_library(MLIRTensorDialect
   DEPENDS
   MLIRTensorOpsIncGen
 
-  LINK_LIBS PUBLIC
+  # The sources include generated interface definitions.
+  LINK_LIBS
+  PRIVATE
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRAlignmentAttrInterface>>"
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRBufferizationDialect>>"
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRLinalgDialect>>"
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRSubsetOpInterface>>"
+  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:MLIRTransformDialectInterfaces>>"
+  PUBLIC
+  "$<COMPILE_ONLY:MLIRTilingInterface>"
   MLIRAffineDialect
   MLIRArithDialect
   MLIRArithUtils
