@@ -507,6 +507,38 @@ define <2 x i1> @PR50500_falseval(<2 x i1> %a, <2 x i1> %b) {
   ret <2 x i1> %r
 }
 
+; Poison in one bit of %b does not imply poison in the others.
+define i1 @bitextract_not_implied_poison(b8 %b) {
+; CHECK-LABEL: @bitextract_not_implied_poison(
+; CHECK-NEXT:    [[C:%.*]] = bitextract i1, b8 [[B:%.*]], i32 0
+; CHECK-NEXT:    [[D:%.*]] = bitextract i1, b8 [[B]], i32 5
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], i1 [[D]], i1 false
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %c = bitextract i1, b8 %b, i32 0
+  %d = bitextract i1, b8 %b, i32 5
+  %r = select i1 %c, i1 %d, i1 false
+  ret i1 %r
+}
+
+; Poison in bit 1 of %b poisons lane 1 of %d, but only lane 0 of %c.
+define <8 x i1> @bitextract_not_implied_poison_vector(b64 %b) {
+; CHECK-LABEL: @bitextract_not_implied_poison_vector(
+; CHECK-NEXT:    [[V:%.*]] = bitcast b64 [[B:%.*]] to <8 x i8>
+; CHECK-NEXT:    [[C:%.*]] = trunc <8 x i8> [[V]] to <8 x i1>
+; CHECK-NEXT:    [[E:%.*]] = bitextract b8, b64 [[B]], i32 0
+; CHECK-NEXT:    [[D:%.*]] = bitcast b8 [[E]] to <8 x i1>
+; CHECK-NEXT:    [[R:%.*]] = select <8 x i1> [[C]], <8 x i1> [[D]], <8 x i1> zeroinitializer
+; CHECK-NEXT:    ret <8 x i1> [[R]]
+;
+  %v = bitcast b64 %b to <8 x i8>
+  %c = trunc <8 x i8> %v to <8 x i1>
+  %e = bitextract b8, b64 %b, i32 0
+  %d = bitcast b8 %e to <8 x i1>
+  %r = select <8 x i1> %c, <8 x i1> %d, <8 x i1> zeroinitializer
+  ret <8 x i1> %r
+}
+
 !0 = !{!"function_entry_count", i64 1000}
 !1 = !{!"branch_weights", i32 2, i32 3}
 !2 = !{!"branch_weights", i32 5, i32 7}

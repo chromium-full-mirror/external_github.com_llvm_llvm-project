@@ -6479,6 +6479,21 @@ static bool canCreateUndefOrPoison(const Operator *Op, UndefPoisonKind Kind,
              Idx->getValue().uge(VTy->getElementCount().getKnownMinValue());
     return false;
   }
+  case Instruction::BitInsert:
+  case Instruction::BitExtract: {
+    // If the range exceeds the width of the byte, it returns poison
+    bool IsInsert = Opcode == Instruction::BitInsert;
+    Type *Ty = IsInsert ? Op->getOperand(1)->getType() : Op->getType();
+    const Value *Offset = Op->getOperand(IsInsert ? 2 : 1);
+    unsigned BaseBits = Op->getOperand(0)->getType()->getScalarSizeInBits();
+    // This is zero for pointers, as their width depends on the data layout.
+    unsigned Bits = Ty->getScalarSizeInBits();
+    if (includesPoison(Kind))
+      return !Bits || !match(Offset, m_SpecificInt_ICMP_ForbidPoison(
+                                         ICmpInst::ICMP_ULE,
+                                         APInt(32, BaseBits - Bits)));
+    return false;
+  }
   case Instruction::ShuffleVector: {
     ArrayRef<int> Mask = isa<ConstantExpr>(Op)
                              ? cast<ConstantExpr>(Op)->getShuffleMask()
@@ -6561,7 +6576,9 @@ static bool impliesPoison(const Value *ValAssumedPoison, const Value *V,
     return false;
 
   const auto *I = dyn_cast<Instruction>(ValAssumedPoison);
-  if (I && !canCreatePoison(cast<Operator>(I))) {
+  // Bytes are poison per bit, so a poison byte may only poison some lanes of V.
+  if (I && !isa<BitInsertInst, BitExtractInst>(I) &&
+      !canCreatePoison(cast<Operator>(I))) {
     return all_of(I->operands(), [=](const Value *Op) {
       return impliesPoison(Op, V, Depth + 1);
     });
