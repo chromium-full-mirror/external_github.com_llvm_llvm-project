@@ -21,6 +21,7 @@
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/Operation.h"
 #include "mlir/IR/PatternMatch.h"
+#include "llvm/ADT/SetOperations.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/DebugLog.h"
 #include "llvm/Support/raw_ostream.h"
@@ -180,6 +181,92 @@ gatherLoadsAndStores(AffineForOp forOp,
   return !hasIfOp;
 }
 
+/// Returns true if loop nests `forOpA` and `forOpB` access the same memory,
+/// one of them through an op other than an affine read or write, and one of
+/// the two accesses is a write. An op with a memory effect on no memref value
+/// (e.g. vector.print) is assumed to access any memory/resource, and one with
+/// unknown memory effects (e.g. func.call) to read and write its memref
+/// operands.
+static bool hasConflictingNonAffineAccess(AffineForOp forOpA,
+                                          AffineForOp forOpB) {
+  // The memory accesses of a loop nest.
+  struct Accesses {
+    // Memrefs read and written.
+    llvm::SmallDenseSet<Value, 4> reads, writes;
+    // Memrefs read and written by ops other than affine reads and writes.
+    llvm::SmallDenseSet<Value, 4> nonAffineReads, nonAffineWrites;
+    // Whether an op may read or write memory/resource that isn't associated
+    // with a value on its effect or associated with a non-memref value.
+    bool readsAnyMemory = false, writesAnyMemory = false;
+  };
+
+  auto gatherAccesses = [](AffineForOp forOp, Accesses &accesses) {
+    forOp.walk([&](Operation *op) {
+      if (auto readOp = dyn_cast<AffineReadOpInterface>(op)) {
+        accesses.reads.insert(readOp.getMemRef());
+        return;
+      }
+      if (auto writeOp = dyn_cast<AffineWriteOpInterface>(op)) {
+        accesses.writes.insert(writeOp.getMemRef());
+        return;
+      }
+      // An affine.prefetch is only a hint and doesn't change memory contents.
+      if (isa<AffinePrefetchOp>(op))
+        return;
+      auto effectOp = dyn_cast<MemoryEffectOpInterface>(op);
+      if (!effectOp) {
+        // The walk visits the ops nested in an op with recursive effects.
+        if (op->hasTrait<OpTrait::HasRecursiveMemoryEffects>())
+          return;
+        for (Value operand : op->getOperands()) {
+          if (!isa<BaseMemRefType>(operand.getType()))
+            continue;
+          accesses.reads.insert(operand);
+          accesses.writes.insert(operand);
+          accesses.nonAffineReads.insert(operand);
+          accesses.nonAffineWrites.insert(operand);
+        }
+        return;
+      }
+      SmallVector<MemoryEffects::EffectInstance> effects;
+      effectOp.getEffects(effects);
+      for (const MemoryEffects::EffectInstance &effect : effects) {
+        bool isRead = isa<MemoryEffects::Read>(effect.getEffect());
+        // A free conflicts with other accesses just like a write.
+        bool isWrite =
+            isa<MemoryEffects::Write, MemoryEffects::Free>(effect.getEffect());
+        if (!isRead && !isWrite)
+          continue;
+        // An effect on no value, or on a non-memref one such as a pointer, may
+        // be on any memory.
+        Value value = effect.getValue();
+        if (!value || !isa<BaseMemRefType>(value.getType())) {
+          (isRead ? accesses.readsAnyMemory : accesses.writesAnyMemory) = true;
+          continue;
+        }
+        (isRead ? accesses.reads : accesses.writes).insert(value);
+        (isRead ? accesses.nonAffineReads : accesses.nonAffineWrites)
+            .insert(value);
+      }
+    });
+  };
+
+  // Returns true if a non-affine access in `a` conflicts with an access in `b`.
+  auto conflicts = [](const Accesses &a, const Accesses &b) {
+    bool bWrites = b.writesAnyMemory || !b.writes.empty();
+    bool bAccesses = bWrites || b.readsAnyMemory || !b.reads.empty();
+    return (a.writesAnyMemory && bAccesses) || (a.readsAnyMemory && bWrites) ||
+           llvm::set_intersects(a.nonAffineReads, b.writes) ||
+           llvm::set_intersects(a.nonAffineWrites, b.reads) ||
+           llvm::set_intersects(a.nonAffineWrites, b.writes);
+  };
+
+  Accesses accessesA, accessesB;
+  gatherAccesses(forOpA, accessesA);
+  gatherAccesses(forOpB, accessesB);
+  return conflicts(accessesA, accessesB) || conflicts(accessesB, accessesA);
+}
+
 /// Returns the maximum loop depth at which we could fuse producer loop
 /// 'srcForOp' into consumer loop 'dstForOp' without violating data dependences.
 // TODO: Generalize this check for sibling and more generic fusion scenarios.
@@ -331,6 +418,14 @@ FusionResult mlir::affine::canFuseLoops(AffineForOp srcForOp,
   if (!gatherLoadsAndStores(forOpB, opsB)) {
     LDBG() << "Fusing loops with affine.if unsupported";
     return FusionResult::FailPrecondition;
+  }
+
+  // Return 'failure' if the loop nests conflict on memory that one of them
+  // accesses through a non-affine op. The dependence and slice computations
+  // below only account for affine accesses.
+  if (hasConflictingNonAffineAccess(forOpA, forOpB)) {
+    LDBG() << "Fusion would violate dependences through non-affine accesses";
+    return FusionResult::FailFusionDependence;
   }
 
   // Return 'failure' if fusing loops at depth 'dstLoopDepth' wouldn't preserve
