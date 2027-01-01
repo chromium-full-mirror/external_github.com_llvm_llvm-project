@@ -51,3 +51,48 @@ ind:
 ft:
   ret i32 0
 }
+
+; Here the asm's default destination is the next block. The branch to it jumps
+; over the island, so the block needs no second one.
+define i32 @test_asm_goto_block_is_water() {
+; CHECK-LABEL: test_asm_goto_block_is_water:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    lw $2, $CPI1_1 # 16 bit inst
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    b $BB1_2 # 16 bit inst
+; CHECK-NEXT:    .p2align 2
+; CHECK-NEXT:  # %bb.1:
+; CHECK-NEXT:  $CPI1_1:
+; CHECK-NEXT:    .4byte 305419896 # 0x12345678
+; CHECK-NEXT:  $BB1_2: # %ft
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    .set push
+; CHECK-NEXT:    .set at
+; CHECK-NEXT:    .set macro
+; CHECK-NEXT:    .set reorder
+; CHECK-EMPTY:
+; CHECK-NEXT:    .space 40000
+; CHECK-EMPTY:
+; CHECK-NEXT:    .set pop
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    li $2, 0
+; CHECK-NEXT:    jrc $ra
+; CHECK-NEXT:  $BB1_3: # Inline asm indirect target
+; CHECK-NEXT:    # %ind
+; CHECK-NEXT:    # Label of block must be emitted
+; CHECK-NEXT:    li $2, 1
+; CHECK-NEXT:    jrc $ra
+; CHECK-NEXT:  # %bb.4:
+; CHECK-NEXT:    .insn
+entry:
+  callbr void asm "", "r,!i"(i32 305419896)
+          to label %ft [label %ind]
+
+ft:
+  call void asm sideeffect ".space 40000", ""()
+  ret i32 0
+
+ind:
+  ret i32 1
+}
